@@ -1,6 +1,10 @@
 package value
 
-import "reflect"
+import (
+	"encoding/json"
+	"math"
+	"reflect"
+)
 
 // Value represents Grothbok's internal set of allowed values.
 // Both in rules/conditions and attributes.
@@ -98,7 +102,27 @@ func Equal(v1, v2 Value) bool {
 	}
 }
 
+// maxSafeInteger is JS Number.MAX_SAFE_INTEGER, 2^53-1. Beyond it float64
+// can't hold every integer.
+const maxSafeInteger = 1<<53 - 1
+
+// fromNumber converts a JSON number literal, as decoded with UseNumber, to a
+// number. It stays a string when it doesn't parse to a finite float64, which
+// JSON couldn't encode in tracking events, and when it is beyond
+// ±(2^53-1), where rounding it would change its hash and the value tracked.
+func fromNumber(n json.Number) Value {
+	f, err := n.Float64()
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > maxSafeInteger {
+		return Str(n.String())
+	}
+	return Num(f)
+}
+
 func fromAny(a any) Value {
+	// json.Number is a string kind, so it has to be caught before reflect
+	if n, ok := a.(json.Number); ok {
+		return fromNumber(n)
+	}
 	ref := reflect.ValueOf(a)
 	switch {
 	case ref.CanFloat():

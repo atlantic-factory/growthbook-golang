@@ -1,6 +1,7 @@
 package value
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -71,6 +72,20 @@ func TestValueNew(t *testing.T) {
 
 		{"Str from string", Str("test"), "test"},
 		{"Str from custom String", Str("test"), mystring("test")},
+		{"Num from json.Number", Num(5), json.Number("5")},
+		{"Num from fractional json.Number", Num(-2.5), json.Number("-2.5")},
+		{"Num from exponent json.Number", Num(1000), json.Number("1e3")},
+		{"Num from largest safe json.Number", Num(9007199254740991), json.Number("9007199254740991")},
+		{"Num from smallest safe json.Number", Num(-9007199254740991), json.Number("-9007199254740991")},
+		{"Str from json.Number above 2^53-1", Str("9007199254740992"), json.Number("9007199254740992")},
+		{"Str from json.Number below -(2^53-1)", Str("-12345678901234567890"), json.Number("-12345678901234567890")},
+		{"Str from NaN json.Number", Str("NaN"), json.Number("NaN")},
+		{"Str from Inf json.Number", Str("-Inf"), json.Number("-Inf")},
+		{"Str from out of range json.Number", Str("1e400"), json.Number("1e400")},
+		{"Str from unparsable json.Number", Str("abc"), json.Number("abc")},
+		{"Arr from []json.Number", ArrValue{Num(1), Str("12345678901234567890")}, []json.Number{"1", "12345678901234567890"}},
+		{"Obj with nested json.Number", ObjValue{"a": ArrValue{Num(1.5)}, "o": ObjValue{"n": Num(2)}},
+			map[string]any{"a": []any{json.Number("1.5")}, "o": map[string]any{"n": json.Number("2")}}},
 
 		{"Arr from []any", ArrValue{Num(1), Str("test")}, []any{1, "test"}},
 		{"Arr from []int", ArrValue{Num(1), Num(2), Num(3)}, []int{1, 2, 3}},
