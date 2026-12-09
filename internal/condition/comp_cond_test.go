@@ -3,6 +3,7 @@ package condition
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/growthbook/growthbook-golang/internal/value"
@@ -70,6 +71,32 @@ func TestNaNAttributeFailsNumericLimit(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{"score":{"$lte":0}}`), &c))
 	require.False(t, c.Eval(value.ObjValue{"score": value.Num(math.NaN())}, nil))
 	require.True(t, c.Eval(value.ObjValue{"score": value.Num(-1)}, nil))
+}
+
+// Attributes decoded with UseNumber hold json.Number, which is a number, at
+// any depth. Integers beyond 2^53-1 stay strings, as float64 would round them.
+func TestJSONNumberAttributesAreNumbers(t *testing.T) {
+	dec := json.NewDecoder(strings.NewReader(
+		`{"age": 5, "scores": [1, 7], "user": {"visits": 12}, "id": 12345678901234567890}`))
+	dec.UseNumber()
+	var attrs map[string]any
+	require.NoError(t, dec.Decode(&attrs))
+	for cond, want := range map[string]bool{
+		`{"age": {"$gt": 3}}`:                    true,
+		`{"age": {"$gt": 5}}`:                    false,
+		`{"age": {"$eq": 5}}`:                    true,
+		`{"age": 5}`:                             true,
+		`{"age": "5"}`:                           false,
+		`{"age": {"$type": "number"}}`:           true,
+		`{"scores": {"$elemMatch": {"$gt": 5}}}`: true,
+		`{"scores": {"$elemMatch": {"$gt": 7}}}`: false,
+		`{"user.visits": {"$gte": 10}}`:          true,
+		`{"id": {"$type": "string"}}`:            true,
+		`{"id": "12345678901234567890"}`:         true,
+		`{"id": {"$eq": 12345678901234567890}}`:  false,
+	} {
+		require.Equal(t, want, parseBase(t, cond).Eval(value.New(attrs), nil), cond)
+	}
 }
 
 func TestCompare(t *testing.T) {
